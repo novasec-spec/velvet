@@ -1,18 +1,74 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { ToastHost } from '@/components/feedback';
+import { AuthProvider, useAuth } from '@/lib/auth';
+import { CallsProvider } from '@/lib/calls';
+import { colors } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+const theme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: colors.bg, card: colors.bg, primary: colors.accent, text: colors.text, border: colors.border },
+};
+
+function Gate() {
+  const { ready, session, profile, profileLoaded } = useAuth();
+  const signedIn = !!session;
+  const onboarded = signedIn && !!profile;
+  const loading = !ready || (signedIn && !profileLoaded);
+
+  useEffect(() => {
+    if (!loading) SplashScreen.hideAsync();
+  }, [loading]);
+
+  if (loading) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right' }}>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="welcome" />
+        <Stack.Screen name="auth" />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !onboarded}>
+        <Stack.Screen name="onboarding" />
+      </Stack.Protected>
+      <Stack.Protected guard={onboarded}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="profile/[id]" />
+        <Stack.Screen name="chat/[id]" />
+        <Stack.Screen name="call/[id]" options={{ animation: 'fade', gestureEnabled: false }} />
+        <Stack.Screen name="post/new" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="post/[id]" />
+        <Stack.Screen name="edit-profile" />
+        <Stack.Screen name="verify" />
+        <Stack.Screen name="premium" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="admin" />
+      </Stack.Protected>
+      <Stack.Screen name="guidelines" />
+      <Stack.Screen name="index" />
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider value={theme}>
+        <StatusBar style="light" />
+        <AuthProvider>
+          <CallsProvider>
+            <Gate />
+            <ToastHost />
+          </CallsProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
