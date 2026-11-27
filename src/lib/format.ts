@@ -92,3 +92,65 @@ export function normaliseKePhone(input: string): string | null {
   if (!/^254[17]\d{8}$/.test(n)) return null;
   return n;
 }
+
+// ---------- v2 profile details ----------
+export const BODY_TYPES = ['Slim', 'Athletic', 'Average', 'Curvy', 'Muscular', 'Thick', 'Plus-size'];
+export const RELATIONSHIP = ['Single', 'Open relationship', 'Married', 'Couple', 'Complicated', 'Rather not say'];
+export const DRINKING = ['Never', 'Socially', 'Often'];
+export const SMOKING = ['Never', 'Socially', 'Often'];
+export const LANGUAGES = ['English', 'Swahili', 'Sheng', 'French', 'Arabic', 'Somali', 'Kikuyu', 'Luo', 'Luhya', 'Kalenjin', 'Kamba', 'German', 'Spanish', 'Chinese'];
+export const PROMPT_QUESTIONS = [
+  'My ideal first date',
+  'I get way too excited about',
+  'The fastest way to my heart',
+  'Green flags I look for',
+  "Don't message me if",
+  'My most irrational fear',
+  'Two truths and a lie',
+  'A perfect night in looks like',
+  "I'm secretly really into",
+  'Turn-ons',
+  'Let me know if you are',
+  'After dark, I am',
+];
+
+export const opts = (xs: string[]) => xs.map((x) => ({ id: x, label: x }));
+
+export function distanceLabel(km: number | null | undefined): string | null {
+  if (km === null || km === undefined) return null;
+  if (km < 1) return 'Less than 1 km away';
+  return `${km} km away`;
+}
+
+export function isAvailable(p?: Pick<Profile, 'available_until'> | null): boolean {
+  return !!p?.available_until && new Date(p.available_until).getTime() > Date.now();
+}
+
+/** Online only if they allow showing it. */
+export function showsOnline(p?: Pick<Profile, 'last_active_at' | 'show_online'> | null): boolean {
+  return !!p && p.show_online !== false && isOnline(p.last_active_at);
+}
+
+export function heightLabel(cm?: number | null) {
+  if (!cm) return null;
+  const inches = Math.round(cm / 2.54);
+  return `${cm} cm (${Math.floor(inches / 12)}'${inches % 12}")`;
+}
+
+/** Profile completeness with the next things to do. */
+export function profileCompleteness(p: Profile | null | undefined) {
+  if (!p) return { pct: 0, missing: [] as { key: string; label: string; route: string }[] };
+  const checks: { key: string; label: string; route: string; ok: boolean }[] = [
+    { key: 'photos', label: 'Add at least 3 photos', route: '/edit-profile', ok: p.photo_paths.length >= 3 },
+    { key: 'bio', label: 'Write a short bio', route: '/edit-profile', ok: p.bio.trim().length >= 20 },
+    { key: 'prompts', label: 'Answer a prompt', route: '/edit-profile', ok: (p.prompts?.length ?? 0) > 0 },
+    { key: 'interests', label: 'Pick 3+ interests', route: '/edit-profile', ok: p.interests.length >= 3 },
+    { key: 'details', label: 'Add your details (height, body type...)', route: '/edit-profile', ok: !!(p.body_type || p.height_cm || p.relationship_status) },
+    { key: 'verify', label: 'Verify your ID', route: '/verify', ok: p.verification_status === 'verified' },
+  ];
+  const done = checks.filter((c) => c.ok).length;
+  return {
+    pct: Math.round((done / checks.length) * 100),
+    missing: checks.filter((c) => !c.ok).map(({ key, label, route }) => ({ key, label, route })),
+  };
+}

@@ -2,14 +2,18 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { BellButton } from '@/components/bell-button';
+import { GettingStarted, inviteFriends } from '@/components/getting-started';
 import { Avatar, Banner, Button, Header, IconButton, LinkRow, Pill, PremiumBadge, Screen, Section, T, VerifiedBadge } from '@/components/ui';
 import { useMe } from '@/lib/auth';
-import { ageFrom, isPremium, isVerified } from '@/lib/format';
+import { ageFrom, isAvailable, isPremium, isVerified, profileCompleteness } from '@/lib/format';
+import { useNotifications } from '@/lib/notifications';
 import { colors, radius, space } from '@/lib/theme';
 
 export default function Me() {
   const router = useRouter();
   const { me, refreshProfile } = useMe();
+  const { unread } = useNotifications();
 
   useFocusEffect(
     useCallback(() => {
@@ -23,7 +27,11 @@ export default function Me() {
 
   return (
     <Screen>
-      <Header title="Me" right={<IconButton name="settings" onPress={() => router.push('/settings')} label="Settings" />} />
+      <Header
+        left={<BellButton />}
+        title="Me"
+        right={<IconButton name="settings" onPress={() => router.push('/settings')} label="Settings" />}
+      />
       <View style={styles.hero}>
         <Avatar path={me.avatar_path} size={104} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: space.md }}>
@@ -50,6 +58,21 @@ export default function Me() {
         </View>
       </View>
 
+      <View style={styles.meter}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <T style={{ fontWeight: '700' }}>Profile strength</T>
+          <T style={{ fontWeight: '700', color: colors.accent }}>{profileCompleteness(me).pct}%</T>
+        </View>
+        <View style={styles.track}>
+          <View style={[styles.fill, { width: `${profileCompleteness(me).pct}%` }]} />
+        </View>
+        {profileCompleteness(me).missing[0] ? (
+          <T variant="small">Next: {profileCompleteness(me).missing[0].label}</T>
+        ) : (
+          <T variant="small">Your profile is complete.</T>
+        )}
+      </View>
+
       {me.under_review ? (
         <Banner icon="alert-circle" tone="warn" text="Your profile is hidden while our team reviews a report. You'll be back once it's cleared." />
       ) : null}
@@ -66,6 +89,23 @@ export default function Me() {
           <Button title="See plans" kind="gold" onPress={() => router.push('/premium')} />
         </View>
       ) : null}
+
+      {profileCompleteness(me).pct < 100 ? (
+        <Section title="Get started">
+          <GettingStarted compact />
+        </Section>
+      ) : null}
+
+      <Section title="Activity">
+        <View style={{ gap: 8 }}>
+          <LinkRow icon="notifications" title="Notifications" subtitle={unread ? `${unread} new` : 'Likes, matches, comments'} onPress={() => router.push('/notifications')} />
+          <LinkRow icon="heart" title="Likes you" subtitle={premium ? 'See who liked you' : 'Premium'} onPress={() => router.push(premium ? '/likes' : '/premium')} />
+          <LinkRow icon="eye" title="Who viewed me" onPress={() => router.push('/views')} />
+          <LinkRow icon="lock-closed" title="Private album" subtitle="Photos only approved matches can see" onPress={() => router.push('/album')} />
+          <LinkRow icon="flash" title={isAvailable(me) ? 'You are available now' : 'Free tonight?'} subtitle="Show as available to meet" onPress={() => router.push('/discover')} />
+          <LinkRow icon="share-social" title="Invite friends" onPress={inviteFriends} />
+        </View>
+      </Section>
 
       <Section title="Account">
         <View style={{ gap: 8 }}>
@@ -89,6 +129,9 @@ export default function Me() {
 }
 
 const styles = StyleSheet.create({
+  meter: { gap: 8, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginBottom: space.sm },
+  track: { height: 8, borderRadius: 4, backgroundColor: colors.surface3, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent },
   hero: { alignItems: 'center', paddingVertical: space.lg },
   promo: { gap: space.sm, marginTop: space.lg, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.goldSoft, borderWidth: 1, borderColor: 'rgba(245,185,66,0.35)' },
 });

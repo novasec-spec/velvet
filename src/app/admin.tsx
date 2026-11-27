@@ -13,12 +13,12 @@ import { supabase, VERIFY_BUCKET } from '@/lib/supabase';
 import { colors, radius, space } from '@/lib/theme';
 import type { Message, Post, Profile, Report, Verification } from '@/lib/types';
 
-type Tab = 'reports' | 'verifications';
+type Tab = 'reports' | 'verifications' | 'stats';
 
 export default function Admin() {
   const router = useRouter();
   const { me } = useMe();
-  const [tab, setTab] = useState<Tab>('reports');
+  const [tab, setTab] = useState<Tab>('stats');
 
   if (me.role !== 'admin') {
     return (
@@ -33,11 +33,50 @@ export default function Admin() {
     <Screen>
       <Header left={<IconButton name="chevron-back" onPress={() => router.back()} />} title="Moderation" />
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: space.lg }}>
+        <Chip label="Overview" icon="stats-chart" selected={tab === 'stats'} onPress={() => setTab('stats')} />
         <Chip label="Reports" icon="flag" selected={tab === 'reports'} onPress={() => setTab('reports')} />
         <Chip label="ID checks" icon="shield-checkmark" selected={tab === 'verifications'} onPress={() => setTab('verifications')} />
       </View>
-      {tab === 'reports' ? <Reports /> : <Verifications />}
+      {tab === 'stats' ? <Stats onOpen={setTab} /> : tab === 'reports' ? <Reports /> : <Verifications />}
     </Screen>
+  );
+}
+
+// ---------------- Overview ----------------
+type StatsData = Record<string, number>;
+const STAT_LABELS: { key: string; label: string; tab?: Tab }[] = [
+  { key: 'members', label: 'Members' },
+  { key: 'new_7d', label: 'New this week' },
+  { key: 'active_24h', label: 'Active today' },
+  { key: 'verified', label: 'Verified' },
+  { key: 'premium', label: 'Premium' },
+  { key: 'revenue_30d', label: 'Revenue 30d (KES)' },
+  { key: 'matches', label: 'Matches' },
+  { key: 'messages_24h', label: 'Messages today' },
+  { key: 'posts', label: 'Posts' },
+  { key: 'open_reports', label: 'Open reports', tab: 'reports' },
+  { key: 'pending_verifications', label: 'ID checks waiting', tab: 'verifications' },
+  { key: 'banned', label: 'Banned' },
+];
+
+function Stats({ onOpen }: { onOpen: (t: Tab) => void }) {
+  const [data, setData] = useState<StatsData | null>(null);
+  useEffect(() => {
+    supabase.rpc('vl_admin_stats').then(({ data: d, error }) => {
+      if (error) toast(errMsg(error), 'error');
+      setData((d as StatsData) ?? {});
+    });
+  }, []);
+  if (!data) return <Loading />;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {STAT_LABELS.map((s) => (
+        <Pressable key={s.key} disabled={!s.tab} onPress={() => s.tab && onOpen(s.tab)} style={styles.stat}>
+          <T variant="h2">{Number(data[s.key] ?? 0).toLocaleString()}</T>
+          <T variant="small">{s.label}</T>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -215,6 +254,7 @@ function PrivateImage({ path, label }: { path: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
+  stat: { width: '31.6%', minWidth: 100, flexGrow: 1, gap: 2, padding: space.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   card: { gap: space.md, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   idImg: { flex: 1, height: 180, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surface3 },
   idLabel: { position: 'absolute', left: 6, top: 6, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },

@@ -6,7 +6,7 @@ import { toast } from '@/components/feedback';
 import { MediaImage } from '@/components/media-image';
 import { Avatar, Button, Empty, Header, Icon, Loading, Screen, T, VerifiedBadge } from '@/components/ui';
 import { useMe } from '@/lib/auth';
-import { ageFrom, errMsg, isOnline, isPremium, isVerified, timeAgo } from '@/lib/format';
+import { ageFrom, errMsg, isPremium, isVerified, showsOnline, timeAgo } from '@/lib/format';
 import { fetchConversations, type Conversation } from '@/lib/matches';
 import { supabase } from '@/lib/supabase';
 import { colors, radius, space } from '@/lib/theme';
@@ -115,7 +115,7 @@ export default function Matches() {
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
                     {fresh.map((c) => (
                       <Pressable key={c.match.id} onPress={() => router.push(`/chat/${c.match.id}`)} style={{ alignItems: 'center', gap: 6, width: 72 }}>
-                        <Avatar path={c.other?.avatar_path} size={64} online={isOnline(c.other?.last_active_at)} />
+                        <Avatar path={c.other?.avatar_path} size={64} online={showsOnline(c.other)} />
                         <T variant="small" numberOfLines={1}>{c.other?.display_name}</T>
                       </Pressable>
                     ))}
@@ -127,7 +127,7 @@ export default function Matches() {
           }
           renderItem={({ item: c }) => (
             <Pressable onPress={() => router.push(`/chat/${c.match.id}`)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface }]}>
-              <Avatar path={c.other?.avatar_path} size={54} online={isOnline(c.other?.last_active_at)} />
+              <Avatar path={c.other?.avatar_path} size={54} online={showsOnline(c.other)} />
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                   <T style={{ fontWeight: '700', flexShrink: 1 }} numberOfLines={1}>{c.other?.display_name}</T>

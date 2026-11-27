@@ -15,6 +15,8 @@ export const supabase = createClient(url, key, {
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: Platform.OS === 'web',
+    // PKCE so Google sign-in works the same on web and in the Android app
+    flowType: 'pkce',
   },
 });
 

@@ -13,6 +13,12 @@ The backend is Supabase project **novasec-spec's Project** (`xdrvffeaefrwsvbzejo
 | Video calls | Peer-to-peer WebRTC, ringing via Supabase Realtime, private signaling channel only the two callers can join, mute / camera / flip, call log in chat |
 | Feed | Text + up to 6 photos, explicit flag (blurred until the viewer opts in), visibility: everyone / matches / premium, likes, comments |
 | Premium (IntaSend) | M-Pesa STK push or hosted card checkout, 1 week / 1 month / 3 months. Unlimited likes (free = 25/day), see who liked you, message without a match, super likes, daily 30-min boost, incognito, premium-only posts, badge |
+| v2: profiles | Pronouns, height, body type, relationship status, languages, drinking/smoking, up to 3 Q&A prompts, profile strength meter |
+| v2: discovery | Filters for age range, distance (approximate location, ~1 km), verified only, online now, "available now"; "Free tonight?" status for 3 hours |
+| v2: social | Notifications center (likes, matches, comments, post likes, album requests, verification/payment), "Who viewed me" (Premium), Likes-you grid, typing indicator in chat |
+| v2: private album | Up to 30 private photos per verified member, shared only with matches you approve (from chat or by approving requests) |
+| v2: settings | Hide online status, hide distance, who can DM you (anyone / verified / matches), location on/off, change password, delete Velvet profile |
+| v2: sign-in | Google sign-in (web + Android, PKCE), branded loading/error screens instead of blank pages, first-run checklist |
 | Safety | ID + selfie verification (required for photo posts, photo DMs and calls), report anything, **underage / non-consensual reports hide the content instantly**, 3 separate reporters put a profile under review, block hides both ways, admin moderation screen (reports + ID checks), community rules page |
 
 ## Layout
@@ -37,7 +43,13 @@ supabase/functions  vl-payments (checkout + status), vl-intasend-webhook
    update public.vl_profiles set role = 'admin', verification_status = 'verified'
    where id = (select id from auth.users where email = 'YOUR_EMAIL');
    ```
-3. **IntaSend**: get IntaSend's **written approval** first. Their restricted-business list includes pornography and sexually-oriented dating. Then, in Supabase Dashboard → Edge Functions → Secrets (or `supabase secrets set`), add:
+3. **Google sign-in**: Google is already enabled on this Supabase project (Hustle Hub uses it). Add Velvet's return URLs in Supabase → Authentication → URL Configuration → Redirect URLs:
+   - `https://velvet-theta-eight.vercel.app/**`
+   - `velvet://**`
+
+   Without these, Supabase sends people back to the project's Site URL (Hustle Hub) after Google login.
+4. **IntaSend**: payments already work in **sandbox** using the IntaSend publishable key from Hustle Hub (a public key, set as the default in `supabase/functions/_shared/intasend.ts`). Without a secret key, M-Pesa and card both go through IntaSend's hosted checkout page. To enable direct STK push or go live, follow the rest of this step.
+   **IntaSend**: get IntaSend's **written approval** first. Their restricted-business list includes pornography and sexually-oriented dating. Then, in Supabase Dashboard → Edge Functions → Secrets (or `supabase secrets set`), add:
    - `INTASEND_PUBLISHABLE_KEY`, `INTASEND_SECRET_KEY`
    - `INTASEND_WEBHOOK_CHALLENGE`: any long random string
    - `INTASEND_TEST_MODE`: `true` for sandbox, `false` for live

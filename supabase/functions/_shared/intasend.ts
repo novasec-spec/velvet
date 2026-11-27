@@ -3,10 +3,14 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 export const PLAN_PRICES: Record<string, number> = { week: 199, month: 599, quarter: 1499 };
 
-const TEST_MODE = (Deno.env.get('INTASEND_TEST_MODE') ?? 'true').toLowerCase() !== 'false';
-export const INTASEND_BASE = TEST_MODE ? 'https://sandbox.intasend.com' : 'https://payment.intasend.com';
-export const INTASEND_PUBLIC = Deno.env.get('INTASEND_PUBLISHABLE_KEY') ?? '';
+// The publishable key is a public, client-safe key (same one Hustle Hub uses, sandbox).
+// Override with the INTASEND_PUBLISHABLE_KEY secret when you switch to live.
+export const INTASEND_PUBLIC = Deno.env.get('INTASEND_PUBLISHABLE_KEY') || 'ISPubKey_test_839498ee-9825-4066-b740-c087aa51d39c';
+// Optional: only needed for direct M-Pesa STK push. Without it, M-Pesa runs through IntaSend's checkout page.
 export const INTASEND_SECRET = Deno.env.get('INTASEND_SECRET_KEY') ?? '';
+const modeEnv = (Deno.env.get('INTASEND_TEST_MODE') ?? '').toLowerCase();
+export const TEST_MODE = modeEnv ? modeEnv !== 'false' : INTASEND_PUBLIC.includes('_test_');
+export const INTASEND_BASE = TEST_MODE ? 'https://sandbox.intasend.com' : 'https://payment.intasend.com';
 
 export const cors = {
   'Access-Control-Allow-Origin': '*',

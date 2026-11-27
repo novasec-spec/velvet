@@ -6,13 +6,13 @@ import { confirmAsync, toast } from '@/components/feedback';
 import { MediaImage } from '@/components/media-image';
 import { PostCard } from '@/components/post-card';
 import { ReportSheet } from '@/components/report-sheet';
-import { Button, Chip, Empty, Header, IconButton, Loading, Pill, PremiumBadge, Screen, Section, T, VerifiedBadge } from '@/components/ui';
+import { Button, Chip, Empty, Header, Icon, IconButton, Loading, Pill, PremiumBadge, Screen, Section, T, VerifiedBadge } from '@/components/ui';
 import { useMe } from '@/lib/auth';
-import { ageFrom, errMsg, genderLabel, intentionLabel, isOnline, isPremium, isVerified, timeAgo } from '@/lib/format';
+import { ageFrom, distanceLabel, errMsg, genderLabel, heightLabel, intentionLabel, isAvailable, isOnline, isPremium, isVerified, showsOnline, timeAgo } from '@/lib/format';
 import { fetchLikedSet, fetchPosts } from '@/lib/posts';
 import { supabase } from '@/lib/supabase';
 import { colors, MAX_WIDTH, radius, space } from '@/lib/theme';
-import type { Post, Profile } from '@/lib/types';
+import type { Post, PrivatePhoto, Profile } from '@/lib/types';
 
 export default function ProfileView() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,6 +25,9 @@ export default function ProfileView() {
   const [myLike, setMyLike] = useState<string | null>(null);
   const [matchId, setMatchId] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
+  const [distance, setDistance] = useState<number | null>(null);
+  const [albumCount, setAlbumCount] = useState(0);
+  const [album, setAlbum] = useState<PrivatePhoto[] | null>(null); // null = no access
   const isMe = id === uid;
   const photoW = Math.min(width, MAX_WIDTH) - space.lg * 2;
 
@@ -35,7 +38,18 @@ export default function ProfileView() {
     const ps = await fetchPosts({ authorId: id, limit: 30 }).catch(() => []);
     setPosts(ps);
     setLiked(await fetchLikedSet(uid, ps.map((x) => x.id)));
+    // v2 extras: album, distance, view tracking
+    const [{ data: ac }, { data: ph }] = await Promise.all([
+      supabase.rpc('vl_album_count', { p_owner: id }),
+      supabase.from('vl_private_photos').select('*').eq('owner_id', id).order('created_at', { ascending: false }),
+    ]);
+    setAlbumCount((ac as number) ?? 0);
+    setAlbum(isMe || (ph && ph.length) ? ((ph as PrivatePhoto[]) ?? []) : null);
     if (!isMe) {
+      supabase.rpc('vl_record_view', { p_target: id }).then(() => undefined);
+      if ((data as Profile).show_distance !== false) {
+        supabase.rpc('vl_distance_km', { a: uid, b: id }).then(({ data: d }) => setDistance((d as number | null) ?? null));
+      }
       const { data: l } = await supabase.from('vl_likes').select('kind').eq('liker_id', uid).eq('likee_id', id).maybeSingle();
       setMyLike((l as { kind: string } | null)?.kind ?? null);
       const a = uid < id ? uid : id;
@@ -101,7 +115,12 @@ export default function ProfileView() {
               {isPremium(p) ? <PremiumBadge size={18} /> : null}
             </View>
             <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-              <Pill label={isOnline(p.last_active_at) ? 'Online now' : `Active ${timeAgo(p.last_active_at)} ago`} color={isOnline(p.last_active_at) ? colors.success : colors.muted} icon="ellipse" />
+              {isAvailable(p) ? <Pill label="Available now" icon="flash" color={colors.gold} bg={colors.goldSoft} /> : null}
+              {p.show_online !== false ? (
+                <Pill label={isOnline(p.last_active_at) ? 'Online now' : `Active ${timeAgo(p.last_active_at)} ago`} color={showsOnline(p) ? colors.success : colors.muted} icon="ellipse" />
+              ) : null}
+              {distanceLabel(distance) ? <Pill label={distanceLabel(distance)!} icon="navigate" /> : null}
+              {p.pronouns ? <Pill label={p.pronouns} /> : null}
               {p.city ? <Pill label={p.city} icon="location" /> : null}
               <Pill label={genderLabel(p.gender)} />
               {isVerified(p) ? <Pill label="ID verified" icon="shield-checkmark" color={colors.violet} bg={colors.violetSoft} /> : null}
@@ -130,6 +149,59 @@ export default function ProfileView() {
           {p.bio ? (
             <Section title="About">
               <T>{p.bio}</T>
+            </Section>
+          ) : null}
+          {p.prompts?.length ? (
+            <View style={{ gap: space.sm, marginTop: space.lg }}>
+              {p.prompts.map((q) => (
+                <View key={q.q} style={styles.prompt}>
+                  <T variant="small" style={{ color: colors.accent, fontWeight: '700' }}>{q.q}</T>
+                  <T variant="h3" style={{ fontWeight: '600' }}>{q.a}</T>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {detailRows(p).length ? (
+            <Section title="Details">
+              <View style={styles.details}>
+                {detailRows(p).map((d) => (
+                  <View key={d.label} style={styles.detail}>
+                    <T variant="small">{d.label}</T>
+                    <T style={{ fontWeight: '600' }}>{d.value}</T>
+                  </View>
+                ))}
+              </View>
+            </Section>
+          ) : null}
+          {albumCount > 0 || isMe ? (
+            <Section title={`Private album · ${albumCount}`}>
+              {album && album.length ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  {album.map((ph) => (
+                    <MediaImage key={ph.id} path={ph.path} explicit={ph.is_explicit && !isMe} style={{ width: 110, height: 140, borderRadius: radius.md }} />
+                  ))}
+                </ScrollView>
+              ) : isMe ? (
+                <Button kind="secondary" icon="lock-closed" title="Manage my private album" onPress={() => router.push('/album')} />
+              ) : (
+                <View style={styles.locked}>
+                  <Icon name="lock-closed" size={20} color={colors.violet} />
+                  <T variant="small" style={{ flex: 1, color: colors.text }}>
+                    {matchId ? 'Locked. Ask them to share it with you.' : 'Locked. Match first, then ask to see it.'}
+                  </T>
+                  {matchId ? (
+                    <Button
+                      small
+                      kind="secondary"
+                      title="Ask"
+                      onPress={async () => {
+                        const { error } = await supabase.rpc('vl_request_album', { p_owner: p.id });
+                        toast(error ? errMsg(error) : 'Request sent', error ? 'error' : 'ok');
+                      }}
+                    />
+                  ) : null}
+                </View>
+              )}
             </Section>
           ) : null}
           {p.intentions.length ? (
@@ -176,7 +248,23 @@ export default function ProfileView() {
   );
 }
 
+function detailRows(p: Profile) {
+  const rows: { label: string; value: string }[] = [];
+  const h = heightLabel(p.height_cm);
+  if (h) rows.push({ label: 'Height', value: h });
+  if (p.body_type) rows.push({ label: 'Body type', value: p.body_type });
+  if (p.relationship_status) rows.push({ label: 'Relationship', value: p.relationship_status });
+  if (p.languages?.length) rows.push({ label: 'Languages', value: p.languages.join(', ') });
+  if (p.drinking) rows.push({ label: 'Drinks', value: p.drinking });
+  if (p.smoking) rows.push({ label: 'Smokes', value: p.smoking });
+  return rows;
+}
+
 const styles = StyleSheet.create({
+  prompt: { gap: 4, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  details: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  detail: { minWidth: '47%', flexGrow: 1, gap: 2, padding: space.md, borderRadius: radius.md, backgroundColor: colors.surface },
+  locked: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: space.md, borderRadius: radius.md, backgroundColor: colors.violetSoft },
   actions: { flexDirection: 'row', gap: space.sm, marginTop: space.lg },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

@@ -10,13 +10,14 @@ import { supabase } from '@/lib/supabase';
 import { space } from '@/lib/theme';
 
 export default function Onboarding() {
-  const { userId, refreshProfile, signOut } = useAuth();
+  const { userId, refreshProfile, signOut, session } = useAuth();
+  const googleName = String(session?.user.user_metadata?.full_name ?? session?.user.user_metadata?.name ?? '').split(' ')[0] ?? '';
   const [dd, setDd] = useState('');
   const [mm, setMm] = useState('');
   const [yyyy, setYyyy] = useState('');
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<ProfileDraft>({
-    display_name: '',
+    display_name: googleName.slice(0, 40),
     gender: null,
     looking_for: [],
     intentions: [],

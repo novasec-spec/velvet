@@ -3,6 +3,7 @@ import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { GoogleButton, OrDivider } from '@/components/google-button';
 import { Button, Icon, Screen, T } from '@/components/ui';
 import { colors, gradients, radius, space } from '@/lib/theme';
 
@@ -56,7 +57,9 @@ export default function Welcome() {
             .
           </T>
         </Pressable>
-        <Button title="Create account" disabled={!confirmed} onPress={() => router.push({ pathname: '/auth', params: { mode: 'signup' } })} />
+        <GoogleButton disabled={!confirmed} />
+        <OrDivider />
+        <Button title="Create account with email" disabled={!confirmed} onPress={() => router.push({ pathname: '/auth', params: { mode: 'signup' } })} />
         <Button title="I already have an account" kind="secondary" disabled={!confirmed} onPress={() => router.push({ pathname: '/auth', params: { mode: 'signin' } })} />
         <Pressable onPress={() => router.replace('/guidelines')}>
           <T variant="small" style={{ textAlign: 'center', marginTop: 4 }}>

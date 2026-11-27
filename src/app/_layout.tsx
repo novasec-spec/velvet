@@ -2,12 +2,13 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ToastHost } from '@/components/feedback';
+import { Splash } from '@/components/splash';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { CallsProvider } from '@/lib/calls';
+import { NotificationsProvider } from '@/lib/notifications';
 import { colors } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -18,7 +19,7 @@ const theme = {
 };
 
 function Gate() {
-  const { ready, session, profile, profileLoaded } = useAuth();
+  const { ready, session, profile, profileLoaded, profileError, refreshProfile, signOut } = useAuth();
   const signedIn = !!session;
   const onboarded = signedIn && !!profile;
   const loading = !ready || (signedIn && !profileLoaded);
@@ -27,7 +28,9 @@ function Gate() {
     if (!loading) SplashScreen.hideAsync();
   }, [loading]);
 
-  if (loading) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (loading) return <Splash message={signedIn ? 'Loading your profile…' : undefined} />;
+  if (signedIn && profileError && !profile)
+    return <Splash error={`We couldn't load your profile. Check your connection.\n(${profileError})`} onRetry={refreshProfile} onSignOut={signOut} />;
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right' }}>
@@ -50,8 +53,13 @@ function Gate() {
         <Stack.Screen name="premium" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="admin" />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="views" />
+        <Stack.Screen name="album" />
+        <Stack.Screen name="likes" />
       </Stack.Protected>
       <Stack.Screen name="guidelines" />
+      <Stack.Screen name="oauth" options={{ animation: 'fade' }} />
       <Stack.Screen name="index" />
     </Stack>
   );
@@ -63,10 +71,12 @@ export default function RootLayout() {
       <ThemeProvider value={theme}>
         <StatusBar style="light" />
         <AuthProvider>
-          <CallsProvider>
-            <Gate />
-            <ToastHost />
-          </CallsProvider>
+          <NotificationsProvider>
+            <CallsProvider>
+              <Gate />
+              <ToastHost />
+            </CallsProvider>
+          </NotificationsProvider>
         </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>

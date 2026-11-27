@@ -9,7 +9,7 @@ import { ReportSheet } from '@/components/report-sheet';
 import { Avatar, Banner, Button, Icon, IconButton, Loading, T, VerifiedBadge } from '@/components/ui';
 import { useMe } from '@/lib/auth';
 import { useCalls } from '@/lib/calls';
-import { clockTime, errMsg, isOnline, isVerified } from '@/lib/format';
+import { clockTime, errMsg, isVerified, showsOnline } from '@/lib/format';
 import { otherOf } from '@/lib/matches';
 import { pickImages, uploadImage } from '@/lib/media';
 import { supabase } from '@/lib/supabase';
@@ -30,6 +30,63 @@ export default function Chat() {
   const [menu, setMenu] = useState(false);
   const [report, setReport] = useState<{ type: 'profile' | 'message'; id: string } | null>(null);
   const listRef = useRef<FlatList<Message>>(null);
+  const [otherTyping, setOtherTyping] = useState(false);
+  const [albumShared, setAlbumShared] = useState(false);
+  const typingCh = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const lastTypingSent = useRef(0);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Typing indicator over a private Realtime channel only the two of you can join.
+  useEffect(() => {
+    const ch = supabase.channel(`vl-chat:${id}`, { config: { private: true, broadcast: { self: false } } });
+    ch.on('broadcast', { event: 'typing' }, ({ payload }) => {
+      if ((payload as { uid?: string })?.uid === uid) return;
+      setOtherTyping(true);
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+      typingTimer.current = setTimeout(() => setOtherTyping(false), 3500);
+    }).subscribe();
+    typingCh.current = ch;
+    return () => {
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+      supabase.removeChannel(ch);
+    };
+  }, [id, uid]);
+
+  function onType(v: string) {
+    setText(v);
+    const now = Date.now();
+    if (v && now - lastTypingSent.current > 2000) {
+      lastTypingSent.current = now;
+      typingCh.current?.send({ type: 'broadcast', event: 'typing', payload: { uid } });
+    }
+  }
+
+  useEffect(() => {
+    if (!other) return;
+    supabase
+      .from('vl_album_access')
+      .select('viewer_id')
+      .eq('owner_id', uid)
+      .eq('viewer_id', other.id)
+      .maybeSingle()
+      .then(({ data }) => setAlbumShared(!!data));
+  }, [other, uid]);
+
+  async function toggleAlbum() {
+    setMenu(false);
+    if (!other) return;
+    if (albumShared) {
+      const { error } = await supabase.from('vl_album_access').delete().eq('owner_id', uid).eq('viewer_id', other.id);
+      if (error) return toast(errMsg(error), 'error');
+      setAlbumShared(false);
+      toast('Private album unshared', 'ok');
+    } else {
+      const { error } = await supabase.from('vl_album_access').insert({ owner_id: uid, viewer_id: other.id });
+      if (error) return toast(errMsg(error), 'error');
+      setAlbumShared(true);
+      toast(`${other.display_name} can now see your private album`, 'ok');
+    }
+  }
 
   const markRead = useCallback(async () => {
     await supabase.from('vl_messages').update({ read_at: new Date().toISOString() }).eq('match_id', id).neq('sender_id', uid).is('read_at', null);
@@ -146,13 +203,15 @@ export default function Chat() {
           <View style={styles.top}>
             <IconButton name="chevron-back" bg="transparent" onPress={() => (router.canGoBack() ? router.back() : router.replace('/matches'))} />
             <Pressable style={styles.who} onPress={() => other && router.push(`/profile/${other.id}`)}>
-              <Avatar path={other?.avatar_path} size={38} online={isOnline(other?.last_active_at)} />
+              <Avatar path={other?.avatar_path} size={38} online={showsOnline(other)} />
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                   <T style={{ fontWeight: '700' }} numberOfLines={1}>{other?.display_name ?? '...'}</T>
                   {isVerified(other) ? <VerifiedBadge size={14} /> : null}
                 </View>
-                <T variant="small">{isOnline(other?.last_active_at) ? 'Online now' : 'Offline'}</T>
+                <T variant="small" color={otherTyping ? colors.accent : undefined}>
+                  {otherTyping ? 'typing…' : showsOnline(other) ? 'Online now' : 'Offline'}
+                </T>
               </View>
             </Pressable>
             <IconButton name="videocam" color={colors.accent} onPress={call} label="Video call" />
@@ -162,6 +221,7 @@ export default function Chat() {
           {menu ? (
             <View style={styles.menu}>
               <Button small kind="secondary" icon="flag" title="Report" onPress={() => { setMenu(false); if (other) setReport({ type: 'profile', id: other.id }); }} />
+              <Button small kind="secondary" icon={albumShared ? 'lock-closed' : 'lock-open'} title={albumShared ? 'Unshare album' : 'Share private album'} onPress={toggleAlbum} />
               <Button small kind="secondary" icon="ban" title="Block" onPress={block} />
               <Button small kind="danger" icon="heart-dislike" title="Unmatch" onPress={unmatch} />
             </View>
@@ -221,7 +281,7 @@ export default function Chat() {
             </Pressable>
             <TextInput
               value={text}
-              onChangeText={setText}
+              onChangeText={onType}
               placeholder="Message"
               placeholderTextColor={colors.faint}
               style={styles.input}

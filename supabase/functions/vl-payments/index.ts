@@ -43,14 +43,16 @@ Deno.serve(async (req) => {
     if (!amount) return json({ error: 'Unknown plan' }, 400);
     const method = body.method === 'checkout' ? 'checkout' : 'mpesa';
     const phone = String(body.phone ?? '');
-    if (method === 'mpesa' && !/^254[17]\d{8}$/.test(phone)) return json({ error: 'Enter a valid M-Pesa number.' }, 400);
+    if (method === 'mpesa' && INTASEND_SECRET && !/^254[17]\d{8}$/.test(phone)) return json({ error: 'Enter a valid M-Pesa number.' }, 400);
 
     const { data: profile } = await db.from('vl_profiles').select('id, display_name, is_banned').eq('id', user.id).maybeSingle();
     if (!profile || profile.is_banned) return json({ error: 'Account not eligible.' }, 403);
 
-    if (!INTASEND_PUBLIC || !INTASEND_SECRET) {
+    if (!INTASEND_PUBLIC) {
       return json({ error: 'Payments are not switched on yet. The site owner needs to add the IntaSend keys.' }, 503);
     }
+    // Direct STK push needs the secret key; without it, M-Pesa goes through IntaSend's hosted checkout.
+    const useStk = method === 'mpesa' && !!INTASEND_SECRET;
 
     // Throttle: max 5 payment attempts per 10 minutes per user.
     const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -59,12 +61,12 @@ Deno.serve(async (req) => {
 
     const { data: pay, error: insErr } = await db
       .from('vl_payments')
-      .insert({ user_id: user.id, plan, amount, currency: 'KES', method, phone: method === 'mpesa' ? phone : null })
+      .insert({ user_id: user.id, plan, amount, currency: 'KES', method: useStk ? 'mpesa' : 'checkout', phone: method === 'mpesa' ? phone : null })
       .select('*')
       .single();
     if (insErr || !pay) throw insErr ?? new Error('Could not start payment');
 
-    if (method === 'mpesa') {
+    if (useStk) {
       const res = await intasend(
         '/api/v1/payment/mpesa-stk-push/',
         {
@@ -83,7 +85,7 @@ Deno.serve(async (req) => {
       });
       const inv = (res.invoice as Record<string, unknown>) ?? {};
       await db.from('vl_payments').update({ status: 'processing', invoice_id: inv.invoice_id ? String(inv.invoice_id) : null }).eq('id', pay.id);
-      return json({ payment_id: pay.id });
+      return json({ payment_id: pay.id, mode: 'stk' });
     }
 
     // Hosted checkout (cards, M-Pesa, bank) — returns a URL to open.
@@ -120,7 +122,7 @@ Deno.serve(async (req) => {
         checkout_signature: res.signature ? String(res.signature) : null,
       })
       .eq('id', pay.id);
-    return json({ payment_id: pay.id, checkout_url: url });
+    return json({ payment_id: pay.id, checkout_url: url, mode: 'checkout' });
   } catch (e) {
     console.error(e);
     return json({ error: (e as Error).message ?? 'Payment failed' }, 500);

@@ -56,7 +56,7 @@ export default function Premium() {
 
   async function pay() {
     let msisdn: string | null = null;
-    if (method === 'mpesa') {
+    if (method === 'mpesa' && phone.trim()) {
       msisdn = normaliseKePhone(phone);
       if (!msisdn) return toast('Enter a valid Safaricom number, e.g. 0712 345 678.', 'error');
     }
@@ -71,8 +71,10 @@ export default function Premium() {
         const detail = ctx && typeof ctx.json === 'function' ? await ctx.json().catch(() => null) : null;
         throw new Error(detail?.error ?? error.message);
       }
-      const res = data as { payment_id: string; checkout_url?: string };
-      if (method === 'checkout' && res.checkout_url) {
+      const res = data as { payment_id: string; checkout_url?: string; mode?: 'stk' | 'checkout' };
+      if (res.checkout_url) {
+        // IntaSend hosted checkout: M-Pesa, card or bank on IntaSend's secure page
+        toast('Complete the payment on the IntaSend page. Premium turns on automatically.', 'info');
         if (Platform.OS === 'web') window.open(res.checkout_url, '_blank');
         else await WebBrowser.openBrowserAsync(res.checkout_url);
       } else {
@@ -151,7 +153,10 @@ export default function Premium() {
           <Chip label="Card / other" icon="card" selected={method === 'checkout'} onPress={() => setMethod('checkout')} />
         </View>
         {method === 'mpesa' ? (
-          <Input label="M-Pesa number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0712 345 678" autoComplete="tel" />
+          <>
+            <Input label="M-Pesa number (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0712 345 678" autoComplete="tel" />
+            <T variant="small">You'll confirm on IntaSend's secure page, then get the M-Pesa prompt on your phone.</T>
+          </>
         ) : (
           <T variant="small">You'll be taken to a secure IntaSend checkout page.</T>
         )}

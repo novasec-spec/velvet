@@ -10,6 +10,8 @@ interface AuthState {
   userId: string | null;
   profile: Profile | null;
   profileLoaded: boolean;
+  /** Set when the profile couldn't be loaded (e.g. offline), so screens can offer a retry instead of a blank page. */
+  profileError: string | null;
   refreshProfile: () => Promise<Profile | null>;
   updateProfile: (patch: Partial<Profile>) => Promise<void>;
   signOut: () => Promise<void>;
@@ -22,6 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const userId = session?.user.id ?? null;
 
   useEffect(() => {
@@ -39,7 +42,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfileLoaded(true);
       return null;
     }
-    const { data } = await supabase.from('vl_profiles').select('*').eq('id', userId).maybeSingle();
+    const { data, error } = await supabase.from('vl_profiles').select('*').eq('id', userId).maybeSingle();
+    if (error) {
+      setProfileError(error.message || 'Could not load your profile.');
+      setProfileLoaded(true);
+      return null;
+    }
+    setProfileError(null);
     setProfile((data as Profile) ?? null);
     setProfileLoaded(true);
     return (data as Profile) ?? null;
@@ -53,7 +62,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Heartbeat for "online now" + keep own profile in sync.
   useEffect(() => {
     if (!userId || !profile) return;
-    const beat = () => supabase.from('vl_profiles').update({ last_active_at: new Date().toISOString() }).eq('id', userId);
+    const beat = () => {
+      // PostgREST builders are lazy: without .then() the request never runs.
+      supabase
+        .from('vl_profiles')
+        .update({ last_active_at: new Date().toISOString() })
+        .eq('id', userId)
+        .then(() => undefined);
+    };
     beat();
     const t = setInterval(beat, 2 * 60 * 1000);
     return () => clearInterval(t);
@@ -75,8 +91,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ ready, session, userId, profile, profileLoaded, refreshProfile, updateProfile, signOut }),
-    [ready, session, userId, profile, profileLoaded, refreshProfile, updateProfile, signOut],
+    () => ({ ready, session, userId, profile, profileLoaded, profileError, refreshProfile, updateProfile, signOut }),
+    [ready, session, userId, profile, profileLoaded, profileError, refreshProfile, updateProfile, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

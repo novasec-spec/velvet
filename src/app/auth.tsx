@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { toast } from '@/components/feedback';
+import { GoogleButton, OrDivider } from '@/components/google-button';
 import { Banner, Button, Header, IconButton, Input, Screen, T } from '@/components/ui';
 import { errMsg } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -51,6 +52,12 @@ export default function Auth() {
       <View style={{ gap: space.lg, marginTop: space.lg }}>
         <T variant="h1">{title}</T>
         {notice ? <Banner icon="mail" text={notice} /> : null}
+        {mode !== 'reset' ? (
+          <>
+            <GoogleButton />
+            <OrDivider />
+          </>
+        ) : null}
         <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" placeholder="you@example.com" />
         {mode !== 'reset' ? (
           <Input

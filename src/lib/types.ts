@@ -23,6 +23,72 @@ export interface Profile {
   boost_until: string | null;
   last_active_at: string;
   created_at: string;
+  // v2 details (all optional so older rows/types keep working)
+  pronouns?: string;
+  height_cm?: number | null;
+  body_type?: string;
+  relationship_status?: string;
+  languages?: string[];
+  drinking?: string;
+  smoking?: string;
+  prompts?: Prompt[];
+  available_until?: string | null;
+  show_online?: boolean;
+  show_distance?: boolean;
+  dm_policy?: 'everyone' | 'verified' | 'matches';
+  discover_prefs?: DiscoverPrefs;
+}
+
+export interface Prompt {
+  q: string;
+  a: string;
+}
+
+export interface DiscoverPrefs {
+  genders?: Gender[];
+  age_min?: number;
+  age_max?: number;
+  max_km?: number | null;
+  verified_only?: boolean;
+  online_only?: boolean;
+  available_only?: boolean;
+}
+
+export interface DiscoverRow {
+  profile: Profile;
+  distance_km: number | null;
+}
+
+export type NotificationKind =
+  | 'like'
+  | 'super'
+  | 'match'
+  | 'comment'
+  | 'post_like'
+  | 'album_request'
+  | 'album_granted'
+  | 'verification'
+  | 'payment'
+  | 'system';
+
+export interface AppNotification {
+  id: string;
+  user_id: string;
+  kind: NotificationKind;
+  actor_id: string | null;
+  ref_id: string | null;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+  actor?: Pick<Profile, 'id' | 'display_name' | 'avatar_path'> | null;
+}
+
+export interface PrivatePhoto {
+  id: string;
+  owner_id: string;
+  path: string;
+  is_explicit: boolean;
+  created_at: string;
 }
 
 export interface Match {
