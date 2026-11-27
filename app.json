@@ -64,6 +64,14 @@
           "cameraPermission": "Velvet uses the camera for video calls.",
           "microphonePermission": "Velvet uses the microphone for video calls."
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-keep class org.webrtc.** { *; }\n-dontwarn org.webrtc.**\n-keep class com.oney.WebRTCModule.** { *; }"
+          }
+        }
       ]
     ],
     "experiments": {
